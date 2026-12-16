@@ -51,13 +51,38 @@ test('parseProductInput：擋下不合法的欄位', () => {
       variants: {
         name: '顏色',
         options: [
-          { label: '黑', stock: 1 },
-          { label: '黑 ', stock: 1 },
+          { label: '黑', price: 1, stock: 1 },
+          { label: '黑 ', price: 1, stock: 1 },
         ],
       },
     })
   )
   assert.ok('error' in parseProductInput(null))
+})
+
+test('parseProductInput：各規格售價，起價取最低；缺售價擋下', () => {
+  const variants = (options: object[]) => ({
+    ...base,
+    price: 0,
+    variants: { name: '顏色', options },
+  })
+  const r = parseProductInput(
+    variants([
+      { label: '黑', price: 12800, stock: 1 },
+      { label: '白', price: 11500, stock: 0 },
+    ])
+  )
+  assert.ok('value' in r)
+  assert.equal(r.value.price, 11500)
+  assert.deepEqual(
+    r.value.variants?.options.map((o) => o.price),
+    [12800, 11500]
+  )
+  assert.ok('error' in parseProductInput(variants([{ label: '黑', stock: 1 }])))
+  assert.ok(
+    'error' in
+      parseProductInput(variants([{ label: '黑', price: 0, stock: 1 }]))
+  )
 })
 
 test('skuPrefix 與 assignSkus：沿用舊 SKU，新選項接最大流水號', () => {

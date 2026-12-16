@@ -48,11 +48,17 @@ PRODUCTS.forEach((p, i) => {
     `INSERT INTO products (id, code, slug, brand_id, category_id, name, description, price, type, status, is_new, option_name, variant_summary, specs, created_at) VALUES (${id}, ${q(p.code)}, ${q(p.slug)}, (SELECT id FROM brands WHERE name = ${q(p.brand)}), (SELECT id FROM categories WHERE slug = ${q(p.cat)}), ${q(p.name)}, ${q(p.description)}, ${p.price}, ${q(p.kind)}, 'active', ${p.isNew ? 1 : 0}, ${q(p.variants?.name)}, ${q(p.variantSummary)}, ${q(JSON.stringify(p.specs))}, ${q(p.createdAt)});`
   )
   const options = p.variants?.options ?? [
-    { label: null, sku: p.sku, stock: p.stock, swatch: undefined },
+    {
+      label: null,
+      sku: p.sku,
+      stock: p.stock,
+      price: p.price,
+      swatch: undefined,
+    },
   ]
   options.forEach((o, sort) =>
     sql.push(
-      `INSERT INTO product_variants (id, product_id, option_label, sku, stock, swatch, sort) VALUES (${++variantId}, ${id}, ${q(o.label)}, ${q(o.sku)}, ${o.stock}, ${q(o.swatch)}, ${sort});`
+      `INSERT INTO product_variants (id, product_id, option_label, sku, stock, price, swatch, sort) VALUES (${++variantId}, ${id}, ${q(o.label)}, ${q(o.sku)}, ${o.stock}, ${o.price}, ${q(o.swatch)}, ${sort});`
     )
   )
   sql.push(

@@ -181,8 +181,9 @@ function useAdminState(data: AdminData) {
           ...rest,
           variants: rest.variants && {
             name: rest.variants.name,
-            options: rest.variants.options.map(({ label, stock }) => ({
+            options: rest.variants.options.map(({ label, price, stock }) => ({
               label,
+              price,
               stock,
             })),
           },

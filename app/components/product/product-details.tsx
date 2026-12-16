@@ -6,9 +6,11 @@ import {
   FREE_SHIPPING_THRESHOLD,
   isCustomOrder,
   isSoldOut,
+  priceLabel,
   type Product,
   productNo,
   SHIPPING_FEES,
+  type VariantOption,
 } from '~/lib/catalog'
 import { useCategories } from '~/lib/categories'
 import { cn } from '~/lib/utils'
@@ -24,7 +26,14 @@ function availability(p: Product) {
   return { text: '現貨', low: false }
 }
 
-export function ProductHeading({ product: p }: { product: Product }) {
+/** 品名、價格：選了規格顯示該規格售價，沒選（或全部售完）顯示起價 */
+export function ProductHeading({
+  product: p,
+  variant,
+}: {
+  product: Product
+  variant?: VariantOption
+}) {
   const custom = isCustomOrder(p)
   const cat = useCategories().find((c) => c.id === p.cat)
   const note = availability(p)
@@ -59,7 +68,7 @@ export function ProductHeading({ product: p }: { product: Product }) {
         </h1>
         <div className='flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1'>
           <span className='font-display text-[30px] font-bold [font-stretch:112%]'>
-            {formatPrice(p.price)}
+            {variant ? formatPrice(variant.price) : priceLabel(p)}
           </span>
           {note && (
             <span

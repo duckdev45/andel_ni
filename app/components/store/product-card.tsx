@@ -4,9 +4,9 @@ import { Link } from 'react-router'
 
 import { useCart } from '~/lib/cart'
 import {
-  formatPrice,
   isCustomOrder,
   isSoldOut,
+  priceLabel,
   type Product,
   productNo,
   productPath,
@@ -93,7 +93,7 @@ export function ProductCard({ product: p }: { product: Product }) {
       </div>
       <div className='flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 border-t border-border pt-2.5'>
         <span className='font-mono text-[15px] font-medium'>
-          {formatPrice(p.price)}
+          {priceLabel(p)}
         </span>
         <span
           className={cn(

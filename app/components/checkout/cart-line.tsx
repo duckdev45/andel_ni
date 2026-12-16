@@ -2,7 +2,7 @@ import { Minus, Plus } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { type CartItem, useCart } from '~/lib/cart'
-import { formatPrice, productNo, productPath } from '~/lib/catalog'
+import { formatPrice, optionPrice, productNo, productPath } from '~/lib/catalog'
 import {
   isCustomLine,
   lineKind,
@@ -16,6 +16,7 @@ import { cn } from '~/lib/utils'
 export function CartLine({ item }: { item: CartItem }) {
   const { setQty, remove } = useCart()
   const { product: p, variant, qty } = item
+  const price = optionPrice(p, variant)
   const max = maxQty(item)
   const atMax = qty >= max
   const issue = stockIssue(item)
@@ -50,7 +51,7 @@ export function CartLine({ item }: { item: CartItem }) {
           >
             {lineKind(item)}
           </span>
-          ・{optionText(item)}・單價 {formatPrice(p.price)}
+          ・{optionText(item)}・單價 {formatPrice(price)}
         </span>
         {issue ? (
           <span className='text-[13px] font-medium text-brand' role='alert'>
@@ -105,7 +106,7 @@ export function CartLine({ item }: { item: CartItem }) {
         </button>
       </div>
       <span className='ml-auto shrink-0 text-right font-mono text-base font-medium sm:basis-[120px]'>
-        {formatPrice(p.price * qty)}
+        {formatPrice(price * qty)}
       </span>
     </article>
   )
@@ -136,7 +137,9 @@ export function AddonItem({ productId }: { productId: string }) {
       </span>
       <span className='flex min-w-0 flex-1 flex-col gap-1'>
         <span className='text-sm leading-[1.35] font-medium'>{name}</span>
-        <span className='font-mono text-[13px]'>{formatPrice(p.price)}</span>
+        <span className='font-mono text-[13px]'>
+          {formatPrice(optionPrice(p, variant))}
+        </span>
       </span>
       <button
         type='button'

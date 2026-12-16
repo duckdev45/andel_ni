@@ -85,7 +85,9 @@ function saveStatements(
     p.isNew ? 1 : 0,
     p.variants?.name ?? null,
   ]
-  const options = p.variants?.options ?? [{ label: null, stock: p.stock }]
+  const options = p.variants?.options ?? [
+    { label: null, price: p.price, stock: p.stock },
+  ]
   return [
     // 新品牌直接建立；同名沿用
     db
@@ -131,12 +133,13 @@ function saveStatements(
     ...options.map((o, i) =>
       db
         .prepare(
-          `INSERT INTO product_variants (product_id, option_label, sku, stock, sort)
-           VALUES (${pid}, ?2, ?3, ?4, ?5)
+          `INSERT INTO product_variants (product_id, option_label, sku, stock, price, sort)
+           VALUES (${pid}, ?2, ?3, ?4, ?5, ?6)
            ON CONFLICT (sku) DO UPDATE SET option_label = excluded.option_label,
-             stock = excluded.stock, sort = excluded.sort, active = 1`
+             stock = excluded.stock, price = excluded.price, sort = excluded.sort,
+             active = 1`
         )
-        .bind(code, o.label, skus[i], o.stock, i)
+        .bind(code, o.label, skus[i], o.stock, o.price, i)
     ),
     // ponytail: 移除的照片只刪資料列，R2 檔案留著；之後要清再加排程
     db

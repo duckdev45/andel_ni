@@ -19,6 +19,7 @@ import {
   avgCost,
   CURRENCIES,
   type Currency,
+  marginPct,
   money,
   num,
   PRODUCT_TYPES,
@@ -32,6 +33,9 @@ import { uploadImage, useAdmin } from './admin-store'
 import { AdminSwitch, Field, FIELD, PANEL } from './parts'
 
 const MAX_IMAGES = 8
+
+// 規格列：選項｜售價｜庫存｜移除
+const OPT_GRID = 'grid grid-cols-[minmax(0,1fr)_88px_64px_44px] gap-2'
 
 /** 瀏覽器端壓縮：長邊 1600px，WebP（Safari 不支援輸出 WebP 時改 JPEG） */
 async function compress(file: File, max = 1600) {
@@ -59,7 +63,7 @@ type Draft = {
   stock: string
   hasVar: boolean
   vName: string
-  vOpts: { label: string; stock: string }[]
+  vOpts: { label: string; price: string; stock: string }[]
   description: string
   active: boolean
   isNew: boolean
@@ -97,8 +101,9 @@ export function ProductSheetBody({ product }: { product?: AdminProduct }) {
       vName: product?.variants?.name ?? '顏色',
       vOpts: product?.variants?.options.map((o) => ({
         label: o.label,
+        price: String(o.price),
         stock: String(o.stock),
-      })) ?? [{ label: '', stock: '' }],
+      })) ?? [{ label: '', price: '', stock: '' }],
       description: product?.description ?? '',
       active: product?.active ?? true,
       isNew: product?.isNew ?? true,
@@ -121,13 +126,39 @@ export function ProductSheetBody({ product }: { product?: AdminProduct }) {
     })
   const setOpt = (i: number, patch: Partial<Draft['vOpts'][number]>) =>
     set({ vOpts: d.vOpts.map((o, j) => (j === i ? { ...o, ...patch } : o)) })
+  /** 多規格時上方售價是「統一售價」：改它會套用到每個選項 */
+  const setPrice = (price: string) =>
+    set(
+      d.hasVar
+        ? { price, vOpts: d.vOpts.map((o) => ({ ...o, price })) }
+        : { price }
+    )
+  /** 切到多規格：還沒填售價的選項先帶入目前售價 */
+  const setHasVar = (hasVar: boolean) =>
+    set({
+      hasVar,
+      vOpts: d.vOpts.map((o) => ({ ...o, price: o.price || d.price })),
+    })
 
   // 停用的分類不能選；編輯中的商品原本就在停用分類時保留
   const catOptions = categories.filter((c) => c.active || c.id === product?.cat)
   const price = num(d.price)
-  const cost = isNew
-    ? Math.round(num(d.unit) * num(d.rate) * (1 + num(d.fx) / 100))
-    : avgCost(purchases, product.id)
+  // 新商品：首批進貨單價（各規格相同）；既有商品：各規格的進貨加權平均
+  const firstCost = Math.round(
+    num(d.unit) * num(d.rate) * (1 + num(d.fx) / 100)
+  )
+  const costOf = (opt: null | string) =>
+    isNew ? firstCost : avgCost(purchases, product.id, opt)
+  const economics = (
+    d.hasVar
+      ? d.vOpts
+          .filter((o) => o.label.trim())
+          .map((o) => ({ opt: o.label.trim(), price: num(o.price) }))
+      : [{ opt: null, price }]
+  ).map((v) => {
+    const cost = costOf(v.opt)
+    return { ...v, cost, margin: marginPct(v.price, cost) }
+  })
 
   // ponytail: 經 Worker 上傳（照片壓縮後幾百 KB），不用預簽網址；縮圖與 1200×630 分享圖之後再做（規格 5.2）
   const addFiles = async (files: FileList | null) => {
@@ -154,15 +185,18 @@ export function ProductSheetBody({ product }: { product?: AdminProduct }) {
     const e: Record<string, string> = {}
     if (!d.name.trim()) e.name = '請輸入商品名稱'
     if (!d.brand.trim()) e.brand = '請輸入品牌'
-    if (!(price > 0)) e.price = '請輸入售價'
+    if (!d.hasVar && !(price > 0)) e.price = '請輸入售價'
     const opts = d.vOpts
       .filter((o) => o.label.trim())
       .map((o) => ({
         label: o.label.trim(),
+        price: Math.round(num(o.price)),
         stock: Math.max(0, Math.round(num(o.stock))),
       }))
     if (d.hasVar && !d.vName.trim()) e.vName = '請輸入規格名稱'
     if (d.hasVar && !opts.length) e.vOpts = '至少需要一個選項'
+    else if (d.hasVar && opts.some((o) => !(o.price > 0)))
+      e.vOpts = '每個選項都要填售價'
     setErrors(e)
     if (Object.keys(e).length) return
 
@@ -176,7 +210,10 @@ export function ProductSheetBody({ product }: { product?: AdminProduct }) {
           name: d.name.trim(),
           brand: d.brand.trim(),
           cat: d.cat,
-          price: Math.round(price),
+          // 多規格：起價（伺服器也會重算）
+          price: d.hasVar
+            ? Math.min(...opts.map((o) => o.price))
+            : Math.round(price),
           type: d.type,
           active: d.active,
           isNew: d.isNew,
@@ -361,15 +398,19 @@ export function ProductSheetBody({ product }: { product?: AdminProduct }) {
               </SelectContent>
             </Select>
           </Field>
-          <Field id={`${ids}-price`} label='售價 NT$' error={errors.price}>
+          <Field
+            id={`${ids}-price`}
+            label={d.hasVar ? '統一售價 NT$' : '售價 NT$'}
+            error={errors.price}
+          >
             <Input
               id={`${ids}-price`}
               className={cn(FIELD, errors.price && 'border-brand')}
               value={d.price}
               inputMode='numeric'
-              placeholder='0'
+              placeholder={d.hasVar ? '套用到全部規格' : '0'}
               aria-invalid={!!errors.price}
-              onChange={(e) => set({ price: e.target.value })}
+              onChange={(e) => setPrice(e.target.value)}
             />
           </Field>
           <Field id={`${ids}-type`} label='類型'>
@@ -421,7 +462,7 @@ export function ProductSheetBody({ product }: { product?: AdminProduct }) {
                   d.hasVar === v && 'bg-[#FBFBF9]'
                 )}
                 aria-pressed={d.hasVar === v}
-                onClick={() => set({ hasVar: v as boolean })}
+                onClick={() => setHasVar(v as boolean)}
               >
                 {label}
               </button>
@@ -455,21 +496,27 @@ export function ProductSheetBody({ product }: { product?: AdminProduct }) {
                 aria-invalid={!!errors.vName}
                 onChange={(e) => set({ vName: e.target.value })}
               />
-              <div className='grid grid-cols-[minmax(0,1fr)_84px_44px] gap-2 text-xs text-muted-foreground'>
+              <div className={cn(OPT_GRID, 'text-xs text-muted-foreground')}>
                 <span>選項</span>
+                <span>售價</span>
                 <span>庫存</span>
               </div>
               {d.vOpts.map((o, i) => (
-                <div
-                  key={i}
-                  className='grid grid-cols-[minmax(0,1fr)_84px_44px] items-center gap-2'
-                >
+                <div key={i} className={cn(OPT_GRID, 'items-center')}>
                   <Input
                     className={cn(FIELD, 'h-[42px] bg-background')}
                     value={o.label}
                     placeholder='例：黑色'
                     aria-label={`選項 ${i + 1} 名稱`}
                     onChange={(e) => setOpt(i, { label: e.target.value })}
+                  />
+                  <Input
+                    className={cn(FIELD, 'h-[42px] bg-background text-right')}
+                    value={o.price}
+                    inputMode='numeric'
+                    placeholder='0'
+                    aria-label={`選項 ${i + 1} 售價`}
+                    onChange={(e) => setOpt(i, { price: e.target.value })}
                   />
                   <Input
                     className={cn(FIELD, 'h-[42px] bg-background text-right')}
@@ -501,7 +548,12 @@ export function ProductSheetBody({ product }: { product?: AdminProduct }) {
                 type='button'
                 className='h-11 self-start border border-dashed border-[#A8A8A0] px-3 text-[13px] lg:h-9'
                 onClick={() =>
-                  set({ vOpts: [...d.vOpts, { label: '', stock: '' }] })
+                  set({
+                    vOpts: [
+                      ...d.vOpts,
+                      { label: '', price: d.price, stock: '' },
+                    ],
+                  })
                 }
               >
                 ＋ 新增選項
@@ -584,18 +636,23 @@ export function ProductSheetBody({ product }: { product?: AdminProduct }) {
               />
             </div>
           )}
-          <div className='flex justify-between gap-3 bg-[#E4E4DE] px-3.5 py-3 font-mono text-[13.5px] tabular-nums'>
-            <span>{cost ? `單位成本 ${money(cost)}` : '尚未填寫成本'}</span>
-            <span className='font-medium'>
-              {cost && price
-                ? `毛利率 ${Math.round(((price - cost) / price) * 100)}%`
-                : ''}
-            </span>
+          <div className='flex flex-col gap-1.5 bg-[#E4E4DE] px-3.5 py-3 font-mono text-[13.5px] tabular-nums'>
+            {economics.map((v) => (
+              <div key={v.opt ?? ''} className='flex justify-between gap-3'>
+                <span className='min-w-0 truncate'>
+                  {v.opt != null && `${v.opt}・`}
+                  {v.cost ? `單位成本 ${money(v.cost)}` : '尚未填寫成本'}
+                </span>
+                <span className='shrink-0 font-medium'>
+                  {v.margin != null ? `毛利率 ${v.margin}%` : ''}
+                </span>
+              </div>
+            ))}
           </div>
           <span className='text-xs leading-normal text-muted-foreground'>
             {isNew
               ? '進貨數量以上方庫存為準。'
-              : '依進貨紀錄加權平均。新增進貨請到「庫存」頁按「進貨」。'}
+              : '各規格依進貨紀錄加權平均。新增進貨請到「庫存」頁按「進貨」。'}
           </span>
         </div>
       </div>
