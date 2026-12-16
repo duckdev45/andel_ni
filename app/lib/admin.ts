@@ -109,7 +109,12 @@ export type AdminBrand = {
 export type ProductType = ProductKind
 export const PRODUCT_TYPES: ProductType[] = ['現貨', '部分現貨', '代購', '客訂']
 
-export type AdminVariant = { label: string; sku?: string; stock: number }
+export type AdminVariant = {
+  label: string
+  sku?: string
+  stock: number
+  price: number
+}
 
 /** 後台商品；資料來自 D1（app/lib/db/admin.server.ts） */
 export type AdminProduct = {
@@ -122,6 +127,7 @@ export type AdminProduct = {
   name: string
   brand: string
   cat: CategoryId
+  /** 單一規格的售價；多規格時是起價（各規格最低價），各規格售價看 variants */
   price: number
   type: ProductType
   active: boolean
@@ -188,6 +194,8 @@ export type OrderItem = {
   kind: '代購' | '客訂' | '現貨'
   price: number
   qty: number
+  /** 出貨時凍結的單位成本；null 時記帳簿用目前的平均成本 */
+  cost: null | number
 }
 
 export type AdminOrder = {
@@ -261,12 +269,38 @@ export const purchaseCalc = (r: {
   }
 }
 
-/** 依進貨紀錄加權平均的單位成本 */
-export const avgCost = (purchases: Purchase[], pid: string) => {
-  const ps = purchases.filter((p) => p.pid === pid)
+/** 依進貨紀錄加權平均的單位成本；以規格為單位（單一規格商品 opt 為 null） */
+export const avgCost = (
+  purchases: Purchase[],
+  pid: string,
+  opt: null | string
+) => {
+  const ps = purchases.filter((p) => p.pid === pid && p.opt === opt)
   const q = ps.reduce((a, p) => a + p.qty, 0)
   if (!q) return 0
   return Math.round(ps.reduce((a, p) => a + purchaseCalc(p).total, 0) / q)
+}
+
+/** 毛利率 %；沒有成本或售價時回 null */
+export const marginPct = (price: number, cost: number) =>
+  cost && price ? Math.round(((price - cost) / price) * 100) : null
+
+/** 商品的每個規格：售價、平均成本、毛利率（後台列表與表單用） */
+export const variantEconomics = (p: AdminProduct, purchases: Purchase[]) =>
+  (p.variants
+    ? p.variants.options.map((o) => ({ opt: o.label, price: o.price }))
+    : [{ opt: null, price: p.price }]
+  ).map((v) => {
+    const cost = avgCost(purchases, p.id, v.opt)
+    return { ...v, cost, margin: marginPct(v.price, cost) }
+  })
+
+/** 區間文字：相同時只顯示一個值，例 NT$11,500–12,800、32–40% */
+export const span = (ns: number[], fmt: (n: number) => string) => {
+  if (!ns.length) return ''
+  const lo = Math.min(...ns)
+  const hi = Math.max(...ns)
+  return lo === hi ? fmt(lo) : `${fmt(lo)}–${fmt(hi).replace(/^NT\$/, '')}`
 }
 
 // ── 記帳設定 ─────────────────────────────────────────
@@ -303,7 +337,7 @@ export const isBooked = (o: AdminOrder) =>
   o.status === 'shipped' ||
   o.status === 'completed'
 
-/** 每筆淨利 = 售價 − 成本 − 金流手續費 − 包材費 − 運費 */
+/** 每筆淨利 = 售價 − 成本 − 金流手續費 − 包材費 − 運費；成本優先用出貨時凍結的值 */
 export const orderLedger = (
   o: AdminOrder,
   purchases: Purchase[],
@@ -311,7 +345,7 @@ export const orderLedger = (
 ) => {
   const sale = o.total
   const cogs = o.items.reduce(
-    (a, i) => a + avgCost(purchases, i.pid) * i.qty,
+    (a, i) => a + (i.cost ?? avgCost(purchases, i.pid, i.opt)) * i.qty,
     0
   )
   const f = st.payFee[o.pay]

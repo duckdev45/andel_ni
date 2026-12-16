@@ -10,7 +10,7 @@ import {
 import { useRouteLoaderData } from 'react-router'
 import { toast } from 'sonner'
 
-import { type Product } from '~/lib/catalog'
+import { optionPrice, type Product } from '~/lib/catalog'
 import { localStore } from '~/lib/local-store'
 import { useProducts } from '~/lib/products-client'
 
@@ -133,7 +133,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       items,
       // 商品資料還沒載入前先用購物車行數；載入後排除已下架的商品
       count: (products ? items : lines).reduce((n, l) => n + l.qty, 0),
-      subtotal: items.reduce((n, i) => n + i.qty * i.product.price, 0),
+      subtotal: items.reduce(
+        (n, i) => n + i.qty * optionPrice(i.product, i.variant),
+        0
+      ),
       wish,
       add: (productId: string, variant?: string, qty = 1) =>
         update((prev) => ops.add(prev, productId, variant, qty)),

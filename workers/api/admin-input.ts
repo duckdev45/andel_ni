@@ -11,6 +11,7 @@ export type ProductInput = {
   name: string
   brand: string
   cat: CategoryId
+  /** 單一規格的售價；多規格時是各規格的最低價（起價），由伺服器算 */
   price: number
   type: ProductKind
   active: boolean
@@ -19,7 +20,10 @@ export type ProductInput = {
   images: string[]
   /** 單一規格的庫存 */
   stock: number
-  variants: null | { name: string; options: { label: string; stock: number }[] }
+  variants: null | {
+    name: string
+    options: { label: string; price: number; stock: number }[]
+  }
 }
 
 /** 分類代碼：小寫英數，會出現在 SKU（GOY-SLG-AN0016），建立後不能改 */
@@ -39,7 +43,8 @@ export function parseProductInput(
   // 分類是否存在、停用與否由路由查 D1
   if (typeof b.cat !== 'string' || !CATEGORY_SLUG.test(b.cat))
     return { error: '分類不正確' }
-  if (!count(b.price) || b.price === 0) return { error: '請輸入售價' }
+  const price = (v: unknown) => count(v) && v !== 0
+  if (b.variants == null && !price(b.price)) return { error: '請輸入售價' }
   if (!KINDS.includes(b.type as ProductKind)) return { error: '類型不正確' }
   if (typeof b.description !== 'string' || b.description.length > 5000)
     return { error: '描述太長' }
@@ -62,12 +67,15 @@ export function parseProductInput(
       return { error: '至少需要一個選項' }
     if (!options.every((o) => text(o.label, 50) && count(o.stock)))
       return { error: '選項名稱或庫存不正確' }
+    if (!options.every((o) => price(o.price)))
+      return { error: '每個選項都要填售價' }
     const labels = options.map((o) => (o.label as string).trim())
     if (new Set(labels).size !== labels.length) return { error: '選項名稱重複' }
     variants = {
       name: (v.name as string).trim(),
       options: options.map((o, i) => ({
         label: labels[i],
+        price: o.price as number,
         stock: o.stock as number,
       })),
     }
@@ -78,7 +86,9 @@ export function parseProductInput(
       name: (b.name as string).trim(),
       brand: (b.brand as string).trim(),
       cat: b.cat as CategoryId,
-      price: b.price as number,
+      price: variants
+        ? Math.min(...variants.options.map((o) => o.price))
+        : (b.price as number),
       type: b.type as ProductKind,
       active: b.active === true,
       isNew: b.isNew === true,

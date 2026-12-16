@@ -12,7 +12,13 @@ import {
   ROW_RULE,
   SearchField,
 } from '~/components/admin/parts'
-import { type AdminProduct, avgCost, money, stockOf } from '~/lib/admin'
+import {
+  type AdminProduct,
+  money,
+  span,
+  stockOf,
+  variantEconomics,
+} from '~/lib/admin'
 import { imageUrl } from '~/lib/images'
 import { cn } from '~/lib/utils'
 
@@ -66,7 +72,10 @@ export default function Products() {
         <ul>
           {list.map((p) => {
             const total = stockOf(p)
-            const cost = avgCost(purchases, p.id)
+            const eco = variantEconomics(p, purchases)
+            const margins = eco.flatMap((v) =>
+              v.margin == null ? [] : [v.margin]
+            )
             return (
               <li
                 key={p.id}
@@ -98,12 +107,17 @@ export default function Products() {
                     <span className='truncate text-xs text-muted-foreground'>
                       <span className='font-mono'>{p.code}</span> · {p.brand} ·{' '}
                       {categoryName(p.cat)} · {p.type}
-                      {cost
-                        ? ` · 毛利 ${Math.round(((p.price - cost) / p.price) * 100)}%`
+                      {margins.length
+                        ? ` · 毛利 ${span(margins, (n) => `${n}%`)}`
                         : ''}
                     </span>
                     <span className='flex gap-2.5 font-mono text-[12.5px] tabular-nums'>
-                      <span>{money(p.price)}</span>
+                      <span>
+                        {span(
+                          eco.map((v) => v.price),
+                          money
+                        )}
+                      </span>
                       <span
                         className={
                           total === 0

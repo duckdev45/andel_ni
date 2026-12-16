@@ -34,6 +34,7 @@ type VariantRow = {
   option_label: null | string
   sku: string
   stock: number
+  price: number
   swatch: null | string
 }
 
@@ -60,7 +61,8 @@ function toProduct(row: ProductRow, variants: VariantRow[]): Product {
     name: row.name,
     brand: row.brand,
     cat: row.category as Product['cat'],
-    price: row.price,
+    // 起價：單一規格就是它的售價；多規格取最低價（products.price 是同一個值的快取）
+    price: mine.length ? Math.min(...mine.map((v) => v.price)) : row.price,
     kind: row.type,
     isNew: row.is_new === 1,
     createdAt: row.created_at.slice(0, 10),
@@ -75,6 +77,7 @@ function toProduct(row: ProductRow, variants: VariantRow[]): Product {
             label: v.option_label ?? '',
             sku: v.sku,
             stock: v.stock,
+            price: v.price,
             swatch: v.swatch ?? undefined,
           })),
         },
@@ -88,7 +91,7 @@ export async function listProducts(db: D1Database): Promise<Product[]> {
   const [products, variants] = await db.batch([
     db.prepare(`${PRODUCT_SQL} ORDER BY p.created_at DESC, p.id DESC`),
     db.prepare(
-      `SELECT v.product_id, v.option_label, v.sku, v.stock, v.swatch
+      `SELECT v.product_id, v.option_label, v.sku, v.stock, v.price, v.swatch
        FROM product_variants v JOIN products p ON p.id = v.product_id
        WHERE p.status = 'active' AND v.active = 1
        ORDER BY v.product_id, v.sort`
@@ -107,7 +110,7 @@ export async function getProductByCode(
     db.prepare(`${PRODUCT_SQL} AND p.code = ?1`).bind(code),
     db
       .prepare(
-        `SELECT v.product_id, v.option_label, v.sku, v.stock, v.swatch
+        `SELECT v.product_id, v.option_label, v.sku, v.stock, v.price, v.swatch
          FROM product_variants v JOIN products p ON p.id = v.product_id
          WHERE p.code = ?1 AND v.active = 1 ORDER BY v.sort`
       )

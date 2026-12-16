@@ -11,6 +11,8 @@ export type VariantOption = {
   /** 規格層級 SKU：品牌-分類-款式-顏色（後台庫存、進貨用） */
   sku: string
   stock: number
+  /** 這個規格的售價 */
+  price: number
   swatch?: string
 }
 
@@ -26,12 +28,13 @@ export type Product = {
   name: string
   brand: string
   cat: CategoryId
-  price: number
   kind: ProductKind
   isNew: boolean
   createdAt: string
   /** 無規格商品的庫存；有規格時看 variants */
   stock: number
+  /** 起價：無規格商品的售價；有規格時是各規格最低價（各規格售價看 variants） */
+  price: number
   image: string
   /** 全部照片網址（後台排序，第一張即 image）；只有商品頁會讀 */
   images?: string[]
@@ -67,7 +70,12 @@ const COMMON_SPECS = (
   ['配件', '[防塵袋・盒子・購買證明]'],
 ]
 
-export const PRODUCTS: Product[] = [
+/** 示範資料不寫各規格售價，一律用商品售價 */
+type SeedProduct = Omit<Product, 'variants'> & {
+  variants?: { name: string; options: Omit<VariantOption, 'price'>[] }
+}
+
+const SEED: SeedProduct[] = [
   {
     id: 'p01',
     code: 'AN0001',
@@ -441,12 +449,34 @@ export const PRODUCTS: Product[] = [
   },
 ]
 
+export const PRODUCTS: Product[] = SEED.map((p) => ({
+  ...p,
+  variants: p.variants && {
+    name: p.variants.name,
+    options: p.variants.options.map((o) => ({ ...o, price: p.price })),
+  },
+}))
+
 export const FREE_SHIPPING_THRESHOLD = 2000
 /** 客訂／代購每單同一規格上限（待確認，先定 5） */
 export const CUSTOM_MAX_QTY = 5
 export const SHIPPING_FEES = { cvs: 60, home: 100 } as const
 
 export const formatPrice = (n: number) => `NT$ ${n.toLocaleString('en-US')}`
+
+/** 各規格售價不同 */
+export const hasPriceRange = (p: Pick<Product, 'variants'>) =>
+  !!p.variants && new Set(p.variants.options.map((o) => o.price)).size > 1
+
+/** 列表、卡片上的價格：各規格不同價時顯示「NT$ X 起」 */
+export const priceLabel = (p: Pick<Product, 'price' | 'variants'>) =>
+  formatPrice(p.price) + (hasPriceRange(p) ? ' 起' : '')
+
+/** 某個規格的售價；無規格或找不到規格時用商品售價 */
+export const optionPrice = (
+  p: Pick<Product, 'price' | 'variants'>,
+  label?: null | string
+) => p.variants?.options.find((o) => o.label === label)?.price ?? p.price
 
 export const isCustomOrder = (p: Pick<Product, 'kind'>) =>
   p.kind === '代購' || p.kind === '客訂'

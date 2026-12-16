@@ -31,6 +31,7 @@ type VariantRow = {
   option_label: null | string
   sku: string
   stock: number
+  price: number
 }
 
 type ImageRow = { product_id: number; r2_key: string }
@@ -66,7 +67,7 @@ export async function loadAdmin(db: D1Database) {
        ORDER BY p.created_at DESC, p.id DESC`
       ),
       db.prepare(
-        `SELECT product_id, option_label, sku, stock FROM product_variants
+        `SELECT product_id, option_label, sku, stock, price FROM product_variants
        WHERE active = 1 ORDER BY product_id, sort`
       ),
       db.prepare(
@@ -146,7 +147,7 @@ export async function loadAdmin(db: D1Database) {
         name: r.name,
         brand: r.brand,
         cat: r.category,
-        price: r.price,
+        price: single ? mine[0].price : r.price,
         type: r.type,
         active: r.status === 'active',
         isNew: r.is_new === 1,
@@ -161,6 +162,7 @@ export async function loadAdmin(db: D1Database) {
                 label: v.option_label ?? '',
                 sku: v.sku,
                 stock: v.stock,
+                price: v.price,
               })),
             },
       }

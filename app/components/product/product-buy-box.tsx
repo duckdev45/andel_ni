@@ -5,7 +5,9 @@ import { Link } from 'react-router'
 import { useCart } from '~/lib/cart'
 import {
   CUSTOM_MAX_QTY,
+  formatPrice,
   FREE_SHIPPING_THRESHOLD,
+  hasPriceRange,
   isCustomOrder,
   isSoldOut,
   type Product,
@@ -18,6 +20,12 @@ const LOW_STOCK = 3
 
 const fmt = (n: number) => n.toLocaleString('en-US')
 
+/** 預設選第一個買得到的規格；全部售完時是 -1（無規格商品也是 -1） */
+export const defaultVariant = (p: Product) =>
+  p.variants
+    ? p.variants.options.findIndex((o) => isCustomOrder(p) || o.stock > 0)
+    : -1
+
 function stockText(o: VariantOption, custom: boolean) {
   if (custom) return { text: '可客訂', low: false }
   if (o.stock === 0) return { text: '已售完', low: false }
@@ -25,15 +33,24 @@ function stockText(o: VariantOption, custom: boolean) {
   return { text: `庫存 ${o.stock}`, low: false }
 }
 
-/** 商品頁右欄：品名、價格、規格、數量、加入購物車、鑑賞期說明 */
-export function ProductBuyBox({ product: p }: { product: Product }) {
+/**
+ * 商品頁右欄：規格、數量、加入購物車、鑑賞期說明。
+ * 選中的規格由商品頁持有（標題的價格跟著所選規格變），見 app/routes/product.tsx。
+ */
+export function ProductBuyBox({
+  onSelect,
+  product: p,
+  sel,
+}: {
+  onSelect: (i: number) => void
+  product: Product
+  sel: number
+}) {
   const { add, items, subtotal, toggleWish, wish } = useCart()
   const custom = isCustomOrder(p)
   const soldOut = isSoldOut(p)
   const options = p.variants?.options
-  const [sel, setSel] = useState(() =>
-    options ? options.findIndex((o) => custom || o.stock > 0) : -1
-  )
+  const range = hasPriceRange(p)
   const [qty, setQty] = useState(1)
   const [added, setAdded] = useState(false)
 
@@ -46,7 +63,7 @@ export function ProductBuyBox({ product: p }: { product: Product }) {
   const remaining = custom ? CUSTOM_MAX_QTY : stock - inCart
   const shownQty = Math.max(1, Math.min(qty, remaining))
   const canAdd = !soldOut && remaining > 0 && (!options || !!variant)
-  const lineTotal = p.price * shownQty
+  const lineTotal = (variant?.price ?? p.price) * shownQty
   const gap = FREE_SHIPPING_THRESHOLD - subtotal - (added ? 0 : lineTotal)
   const wished = wish.includes(p.id)
 
@@ -85,7 +102,7 @@ export function ProductBuyBox({ product: p }: { product: Product }) {
                   aria-pressed={on}
                   disabled={out}
                   onClick={() => {
-                    setSel(i)
+                    onSelect(i)
                     setAdded(false)
                   }}
                 >
@@ -97,6 +114,11 @@ export function ProductBuyBox({ product: p }: { product: Product }) {
                     />
                     {o.label}
                   </span>
+                  {range && (
+                    <span className='font-mono text-[13px]'>
+                      {formatPrice(o.price)}
+                    </span>
+                  )}
                   <span
                     className={cn(
                       'font-mono text-xs',

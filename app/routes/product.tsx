@@ -1,8 +1,12 @@
 import type { Route } from './+types/product'
 
+import { useState } from 'react'
 import { isRouteErrorResponse, Link, redirect } from 'react-router'
 
-import { ProductBuyBox } from '~/components/product/product-buy-box'
+import {
+  defaultVariant,
+  ProductBuyBox,
+} from '~/components/product/product-buy-box'
 import {
   ProductHeading,
   ProductSpecs,
@@ -13,9 +17,10 @@ import { ProductCard, ProductGrid } from '~/components/store/product-card'
 import { PageTitle } from '~/components/store/typography'
 import {
   codeFromHandle,
-  formatPrice,
+  hasPriceRange,
   isCustomOrder,
   isSoldOut,
+  priceLabel,
   type Product,
   productNo,
   productPath,
@@ -82,12 +87,19 @@ export const meta: Route.MetaFunction = ({ loaderData, matches }) => {
   const { product: p } = loaderData
   const title = `${p.brand} ${p.name}`
   const path = productPath(p)
-  const description = `${formatPrice(p.price)}・${kindText(p)}。${p.description}`
+  const description = `${priceLabel(p)}・${kindText(p)}。${p.description}`
   const availability = isCustomOrder(p)
     ? 'BackOrder'
     : isSoldOut(p)
       ? 'SoldOut'
       : 'InStock'
+  const offer = {
+    url: origin + path,
+    priceCurrency: 'TWD',
+    availability: `https://schema.org/${availability}`,
+    itemCondition: 'https://schema.org/NewCondition',
+  }
+  const prices = p.variants?.options.map((o) => o.price) ?? [p.price]
 
   return [
     ...seoMeta({
@@ -113,17 +125,30 @@ export const meta: Route.MetaFunction = ({ loaderData, matches }) => {
         sku: p.id,
         brand: { '@type': 'Brand', name: p.brand },
         category: categoriesFrom(matches).find((c) => c.id === p.cat)?.name,
-        offers: {
-          '@type': 'Offer',
-          url: origin + path,
-          price: p.price,
-          priceCurrency: 'TWD',
-          availability: `https://schema.org/${availability}`,
-          itemCondition: 'https://schema.org/NewCondition',
-        },
+        // 各規格不同價時用 AggregateOffer 標出最低、最高價
+        offers: hasPriceRange(p)
+          ? {
+              '@type': 'AggregateOffer',
+              ...offer,
+              lowPrice: Math.min(...prices),
+              highPrice: Math.max(...prices),
+              offerCount: prices.length,
+            }
+          : { '@type': 'Offer', ...offer, price: p.price },
       },
     },
   ]
+}
+
+/** 標題價格與規格選擇共用「目前選的規格」；換商品時（key）重設 */
+function ProductInfo({ product: p }: { product: Product }) {
+  const [sel, setSel] = useState(() => defaultVariant(p))
+  return (
+    <>
+      <ProductHeading variant={p.variants?.options[sel]} product={p} />
+      <ProductBuyBox product={p} sel={sel} onSelect={setSel} />
+    </>
+  )
 }
 
 export default function ProductPage({ loaderData }: Route.ComponentProps) {
@@ -164,8 +189,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
           className='flex min-w-0 flex-col gap-6 border-t border-border pt-6 pb-10 lg:border-t-0 lg:pl-8'
           aria-labelledby='pname'
         >
-          <ProductHeading product={p} />
-          <ProductBuyBox key={p.id} product={p} />
+          <ProductInfo key={p.id} product={p} />
           <ProductSpecs brand={brand} product={p} />
         </section>
       </div>

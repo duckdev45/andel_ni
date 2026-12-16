@@ -16,7 +16,7 @@ import { Label } from '~/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '~/components/ui/radio-group'
 import { Textarea } from '~/components/ui/textarea'
 import { useAuth, type User } from '~/lib/auth'
-import { formatPrice } from '~/lib/catalog'
+import { formatPrice, optionPrice } from '~/lib/catalog'
 import {
   isCustomLine,
   MOCK_STORES,
@@ -62,7 +62,10 @@ export function CheckoutForm({
   // 伺服器擋下的原因（庫存不足、已下架…）
   const [failed, setFailed] = useState('')
 
-  const subtotal = items.reduce((n, i) => n + i.qty * i.product.price, 0)
+  const subtotal = items.reduce(
+    (n, i) => n + i.qty * optionPrice(i.product, i.variant),
+    0
+  )
   const fee = shippingFee(subtotal, ship)
   const hasCustom = items.some(isCustomLine)
   const isHome = ship === 'home'
@@ -340,7 +343,7 @@ export function CheckoutForm({
                   </span>
                 </span>
                 <span className='font-mono text-[13.5px]'>
-                  {formatPrice(i.product.price * i.qty)}
+                  {formatPrice(optionPrice(i.product, i.variant) * i.qty)}
                 </span>
               </li>
             ))}

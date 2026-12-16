@@ -55,7 +55,7 @@ export async function variantRows(db: D1Database, productIds: number[]) {
   const { results } = await db
     .prepare(
       `SELECT v.product_id, v.option_label, v.id AS variant_id, v.sku, v.stock,
-              p.price, p.type, p.status, p.name, b.name AS brand
+              v.price, p.type, p.status, p.name, b.name AS brand
        FROM product_variants v
        JOIN products p ON p.id = v.product_id
        JOIN brands b ON b.id = p.brand_id
@@ -193,6 +193,8 @@ type ItemRow = {
   qty: number
   option_snapshot: null | string
   kind_snapshot: '代購' | '客訂' | '現貨'
+  /** 出貨時凍結的單位成本；還沒出貨或沒有進貨紀錄時是 null */
+  unit_cost: null | number
   brand: string
   image: null | string
 }
@@ -281,7 +283,7 @@ async function queryOrders(db: D1Database, where: string, bind: unknown[]) {
       .prepare(
         `SELECT i.order_id, v.product_id, i.name_snapshot, i.sku_snapshot,
                 i.price_snapshot, i.qty, i.option_snapshot, i.kind_snapshot,
-                b.name AS brand,
+                i.unit_cost, b.name AS brand,
                 (SELECT r2_key FROM product_images pi
                   WHERE pi.product_id = v.product_id ORDER BY pi.sort LIMIT 1) AS image
          FROM order_items i
@@ -329,6 +331,7 @@ export async function listAdminOrders(db: D1Database): Promise<AdminOrder[]> {
           kind: i.kind_snapshot,
           price: i.price_snapshot,
           qty: i.qty,
+          cost: i.unit_cost,
         })),
       subtotal: d.subtotal,
       shipFee: d.fee,
@@ -360,7 +363,16 @@ const restock = (ids: string) => `UPDATE product_variants SET stock = stock + (
     WHERE kind_snapshot = '現貨' AND order_id IN (${ids}))`
 
 /**
- * 後台依狀態流程改訂單狀態（規格 6.1）。取消、退回時現貨放回庫存。
+ * 凍結成本：寫入該規格目前的加權平均成本（進貨台幣總成本 ÷ 總數量），之後的進貨不再改變這筆訂單的淨利。
+ * 已寫過的不覆蓋；沒有進貨紀錄的維持 NULL（記帳簿即時計算），完成時再補一次。
+ */
+const freezeCost = (ids: string) => `UPDATE order_items SET unit_cost = (
+    SELECT ROUND(SUM(pu.twd_cost) * 1.0 / SUM(pu.qty)) FROM purchases pu
+    WHERE pu.variant_id = order_items.variant_id)
+  WHERE unit_cost IS NULL AND order_id IN (${ids})`
+
+/**
+ * 後台依狀態流程改訂單狀態（規格 6.1）。取消、退回時現貨放回庫存；出貨、完成時凍結成本。
  * 每個語句都限定「狀態仍是 from」：和排程或另一個分頁同時改時只有一個成功，不會重複放回庫存。
  * ponytail: 退回的客訂／代購商品不自動入庫，要賣就到庫存頁手動加。
  */
@@ -381,6 +393,9 @@ export async function changeOrderStatus(
   const results = await db.batch([
     ...(to === 'cancelled' || to === 'returned'
       ? [db.prepare(restock(ids)).bind(no, from)]
+      : []),
+    ...(to === 'shipped' || to === 'completed'
+      ? [db.prepare(freezeCost(ids)).bind(no, from)]
       : []),
     db
       .prepare(
