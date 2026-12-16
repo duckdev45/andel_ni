@@ -35,7 +35,9 @@ export function AdminSheet() {
         ? sheet.id
           ? '編輯商品'
           : '上架新商品'
-        : '新增進貨'
+        : sheet?.type === 'purchase-edit'
+          ? `修正進貨 ${sheet.id}`
+          : '新增進貨'
 
   return (
     <Sheet open={sheetOpen} onOpenChange={(o) => !o && closeSheet()}>
@@ -72,6 +74,14 @@ export function AdminSheet() {
         )}
         {sheet?.type === 'purchase' && (
           <PurchaseSheetBody key={sheetSeq} opt={sheet.opt} pid={sheet.pid} />
+        )}
+        {sheet?.type === 'purchase-edit' && (
+          <PurchaseSheetBody
+            key={sheetSeq}
+            editId={sheet.id}
+            opt={null}
+            pid={null}
+          />
         )}
       </SheetContent>
     </Sheet>

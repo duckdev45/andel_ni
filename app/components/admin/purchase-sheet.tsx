@@ -1,6 +1,17 @@
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '~/components/ui/alert-dialog'
 import { Button } from '~/components/ui/button'
 import { Input } from '~/components/ui/input'
 import {
@@ -40,16 +51,41 @@ const defaults = (
 })
 
 export function PurchaseSheetBody({
+  editId,
   pid,
   opt,
 }: {
+  /** 修正既有進貨時帶 PO 編號；商品、規格鎖定 */
+  editId?: string
   pid: null | string
   opt: null | string
 }) {
-  const { products, settings, addPurchase, brandCurrency, closeSheet } =
-    useAdmin()
+  const {
+    products,
+    purchases,
+    settings,
+    addPurchase,
+    updatePurchase,
+    deletePurchase,
+    brandCurrency,
+    closeSheet,
+  } = useAdmin()
   const ids = useId()
+  const editing = purchases.find((x) => x.id === editId)
   const [d, setD] = useState(() => {
+    if (editing)
+      return {
+        date: editing.date,
+        qty: String(editing.qty),
+        unit: String(editing.unit),
+        note: editing.note,
+        toStock: true,
+        pid: editing.pid,
+        opt: editing.opt,
+        cur: editing.cur,
+        rate: String(editing.rate),
+        fx: String(editing.fx),
+      }
     const p = products.find((x) => x.id === pid) ?? products[0]
     return {
       date: taipeiDate(),
@@ -79,29 +115,39 @@ export function PurchaseSheetBody({
     }
     setErr(e)
     if (Object.values(e).some(Boolean)) return
-    addPurchase(
-      {
-        date: d.date || taipeiDate(),
-        pid: d.pid,
-        opt: d.opt,
-        qty: Math.round(num(d.qty)),
-        cur: d.cur,
-        unit: num(d.unit),
-        rate: num(d.rate),
-        fx: num(d.fx),
-        note: d.note,
-      },
-      d.toStock
-    )
+    const rec = {
+      date: d.date || taipeiDate(),
+      pid: d.pid,
+      opt: d.opt,
+      qty: Math.round(num(d.qty)),
+      cur: d.cur,
+      unit: num(d.unit),
+      rate: num(d.rate),
+      fx: num(d.fx),
+      note: d.note,
+    }
+    if (editing) updatePurchase({ ...rec, id: editing.id }, d.toStock)
+    else addPurchase(rec, d.toStock)
     closeSheet()
-    toast(d.toStock ? '已記錄進貨並入庫' : '已記錄進貨')
+    toast(
+      editing ? '已修正進貨' : d.toStock ? '已記錄進貨並入庫' : '已記錄進貨'
+    )
   }
+
+  // 修正時庫存只動數量差額；刪除時扣回整筆數量
+  const qtyDelta = editing ? Math.round(num(d.qty)) - editing.qty : 0
+  const stockHint = editing
+    ? qtyDelta
+      ? `庫存 ${qtyDelta > 0 ? '+' : ''}${qtyDelta}；刪除時 −${editing.qty}`
+      : `數量沒變，庫存不動；刪除時 −${editing.qty}`
+    : `庫存 +${Math.round(num(d.qty)) || 0}`
 
   return (
     <>
       <div className='flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 pt-4 pb-5'>
         <Field id={`${ids}-pid`} label='商品'>
           <Select
+            disabled={!!editing}
             value={d.pid}
             onValueChange={(v) => {
               const p = products.find((x) => x.id === v)
@@ -126,7 +172,11 @@ export function PurchaseSheetBody({
 
         {product?.variants && (
           <Field id={`${ids}-opt`} label={product.variants.name}>
-            <Select value={d.opt ?? ''} onValueChange={(v) => set({ opt: v })}>
+            <Select
+              disabled={!!editing}
+              value={d.opt ?? ''}
+              onValueChange={(v) => set({ opt: v })}
+            >
               <SelectTrigger
                 id={`${ids}-opt`}
                 className={cn(FIELD, 'w-full rounded-none shadow-none')}
@@ -267,11 +317,9 @@ export function PurchaseSheetBody({
           )}
         >
           <label className='flex flex-col gap-0.5' htmlFor={`${ids}-stock`}>
-            <span>同時加入庫存</span>
+            <span>{editing ? '同時調整庫存' : '同時加入庫存'}</span>
             <span className='text-xs text-muted-foreground'>
-              {d.toStock
-                ? `庫存 +${Math.round(num(d.qty)) || 0}`
-                : '只記帳，不變動庫存'}
+              {d.toStock ? stockHint : '只改記帳，不變動庫存'}
             </span>
           </label>
           <AdminSwitch
@@ -280,16 +328,61 @@ export function PurchaseSheetBody({
             onCheckedChange={(toStock) => set({ toStock })}
           />
         </div>
+        {editing && (
+          <span className='text-xs leading-normal text-muted-foreground'>
+            商品、規格不能改；記錯商品請刪除後重新記錄。已出貨訂單的成本在出貨時已固定，不受影響。
+          </span>
+        )}
       </div>
 
-      <div className='flex-none border-t border-border bg-[#FBFBF9] px-5 pt-3 pb-[18px]'>
+      <div className='flex flex-none gap-2.5 border-t border-border bg-[#FBFBF9] px-5 pt-3 pb-[18px]'>
+        {editing && (
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                type='button'
+                variant='outline'
+                className='h-12 rounded-none border-brand px-5 text-[15px] font-normal text-brand hover:bg-brand hover:text-brand-foreground'
+              >
+                刪除
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className='rounded-none border-line'>
+              <AlertDialogHeader>
+                <AlertDialogTitle>刪除這筆進貨？</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {d.toStock
+                    ? `會同時從庫存扣回 ${editing.qty} 件（不低於 0）。`
+                    : '只刪記帳紀錄，庫存不變。'}
+                  刪除後無法復原。
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className='rounded-none font-normal'>
+                  返回
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  variant='brand'
+                  className='rounded-none font-normal'
+                  onClick={() => {
+                    deletePurchase(editing.id, d.toStock)
+                    closeSheet()
+                    toast('已刪除進貨')
+                  }}
+                >
+                  刪除
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
         <Button
           type='button'
           variant='brand'
-          className='h-12 w-full rounded-none text-[15px] font-normal'
+          className='h-12 flex-1 rounded-none text-[15px] font-normal'
           onClick={save}
         >
-          記錄進貨
+          {editing ? '儲存修改' : '記錄進貨'}
         </Button>
       </div>
     </>

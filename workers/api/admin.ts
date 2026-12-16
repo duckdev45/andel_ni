@@ -442,6 +442,80 @@ admin.post('/purchases', async (c) => {
   return c.json({ id: (row.results[0] as { id: number }).id }, 201)
 })
 
+/** 進貨單號 PO012 → 12 */
+const purchaseId = (s: string) =>
+  /^PO\d{1,9}$/.test(s) ? Number(s.slice(2)) : null
+
+/**
+ * 修正一筆進貨（商品、規格不能改，要換請刪掉重記）。
+ * toStock 時把數量差額同步到庫存（不低於 0）。
+ */
+admin.put('/purchases/:id', async (c) => {
+  const id = purchaseId(c.req.param('id'))
+  const r = parsePurchaseInput(await c.req.json().catch(() => null))
+  if ('error' in r) return c.json(r, 400)
+  if (id == null) return c.json({ error: '找不到進貨紀錄' }, 404)
+  const p = r.value
+  const old = await c.env.DB.prepare(
+    `SELECT variant_id, qty FROM purchases WHERE id = ?1`
+  )
+    .bind(id)
+    .first<{ qty: number; variant_id: number }>()
+  if (!old) return c.json({ error: '找不到進貨紀錄' }, 404)
+  const delta = p.qty - old.qty
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE purchases SET qty = ?2, foreign_price = ?3, currency = ?4,
+         fx_rate = ?5, card_fee_rate = ?6, twd_cost = ?7, purchased_on = ?8,
+         note = ?9
+       WHERE id = ?1`
+    ).bind(
+      id,
+      p.qty,
+      p.unit,
+      p.cur,
+      p.rate,
+      p.fx,
+      purchaseCalc(p).total,
+      p.date,
+      p.note
+    ),
+    ...(p.toStock && delta
+      ? [
+          c.env.DB.prepare(
+            `UPDATE product_variants SET stock = MAX(0, stock + ?2) WHERE id = ?1`
+          ).bind(old.variant_id, delta),
+        ]
+      : []),
+  ])
+  return c.body(null, 204)
+})
+
+/** 刪除一筆進貨；?toStock=1 時同一個交易扣回庫存（不低於 0） */
+admin.delete('/purchases/:id', async (c) => {
+  const id = purchaseId(c.req.param('id'))
+  if (id == null) return c.json({ error: '找不到進貨紀錄' }, 404)
+  const del = c.env.DB.prepare(
+    `DELETE FROM purchases WHERE id = ?1 RETURNING id`
+  ).bind(id)
+  const results = await c.env.DB.batch(
+    c.req.query('toStock') === '1'
+      ? [
+          // 先扣庫存（刪掉之後就查不到數量）
+          c.env.DB.prepare(
+            `UPDATE product_variants
+             SET stock = MAX(0, stock - (SELECT qty FROM purchases WHERE id = ?1))
+             WHERE id = (SELECT variant_id FROM purchases WHERE id = ?1)`
+          ).bind(id),
+          del,
+        ]
+      : [del]
+  )
+  return results.at(-1)?.results.length
+    ? c.body(null, 204)
+    : c.json({ error: '找不到進貨紀錄' }, 404)
+})
+
 admin.put('/settings/ledger', async (c) => {
   const value = parseLedgerSettings(await c.req.json().catch(() => null))
   if (!value) return c.json({ error: '設定值不正確' }, 400)

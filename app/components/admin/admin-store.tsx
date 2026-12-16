@@ -22,6 +22,8 @@ export type SheetState =
   | { id: null | string; type: 'product' }
   | { id: string; type: 'order' }
   | { opt: null | string; pid: null | string; type: 'purchase' }
+  /** 修正既有進貨，id 為 PO012 */
+  | { id: string; type: 'purchase-edit' }
 
 export type AdminData = {
   brands: AdminBrand[]
@@ -229,6 +231,46 @@ function useAdminState(data: AdminData) {
             : d.products,
         }))
         api('/purchases', 'POST', { ...rec, toStock })
+          .then(() => revalidator.revalidate())
+          .catch(fail)
+      },
+      /** 修正進貨；toStock 時庫存跟著數量差額調整 */
+      updatePurchase(rec: Purchase, toStock: boolean) {
+        const old = db.purchases.find((p) => p.id === rec.id)
+        if (!old) return
+        const delta = rec.qty - old.qty
+        setDb((d) => ({
+          ...d,
+          purchases: d.purchases.map((p) => (p.id === rec.id ? rec : p)),
+          products:
+            toStock && delta
+              ? d.products.map((p) =>
+                  p.id === rec.pid
+                    ? withStock(p, rec.opt, (n) => Math.max(0, n + delta))
+                    : p
+                )
+              : d.products,
+        }))
+        api(`/purchases/${rec.id}`, 'PUT', { ...rec, toStock })
+          .then(() => revalidator.revalidate())
+          .catch(fail)
+      },
+      /** 刪除進貨；toStock 時同時扣回庫存 */
+      deletePurchase(id: string, toStock: boolean) {
+        const old = db.purchases.find((p) => p.id === id)
+        if (!old) return
+        setDb((d) => ({
+          ...d,
+          purchases: d.purchases.filter((p) => p.id !== id),
+          products: toStock
+            ? d.products.map((p) =>
+                p.id === old.pid
+                  ? withStock(p, old.opt, (n) => Math.max(0, n - old.qty))
+                  : p
+              )
+            : d.products,
+        }))
+        api(`/purchases/${id}?toStock=${toStock ? 1 : 0}`, 'DELETE')
           .then(() => revalidator.revalidate())
           .catch(fail)
       },
