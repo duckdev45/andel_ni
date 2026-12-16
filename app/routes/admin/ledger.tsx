@@ -471,9 +471,15 @@ export default function Ledger() {
                             {p.date.slice(5)}
                           </TableCell>
                           <TableCell className='w-full max-w-0 px-2 py-3'>
-                            <span className='block truncate'>
+                            <button
+                              type='button'
+                              className='block max-w-full truncate text-left hover:text-brand hover:underline'
+                              onClick={() =>
+                                openSheet({ type: 'purchase-edit', id: p.id })
+                              }
+                            >
                               {pName(p.pid)}
-                            </span>
+                            </button>
                             {sub && (
                               <span className='block text-xs text-[#6B6B65]'>
                                 {sub}
@@ -507,34 +513,39 @@ export default function Ledger() {
                   {purs.map(({ p, c }) => {
                     const sub = [p.opt, p.note].filter(Boolean).join(' · ')
                     return (
-                      <li
-                        key={p.id}
-                        className={cn(
-                          MONO,
-                          'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 border-b border-[#E4E4DE] px-4 py-[13px]'
-                        )}
-                      >
-                        <span className='truncate text-sm'>
-                          {pName(p.pid)}{' '}
-                          <span className='text-muted-foreground'>
-                            ×{p.qty}
+                      <li key={p.id}>
+                        <button
+                          type='button'
+                          className={cn(
+                            MONO,
+                            'grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 border-b border-[#E4E4DE] px-4 py-[13px] text-left'
+                          )}
+                          onClick={() =>
+                            openSheet({ type: 'purchase-edit', id: p.id })
+                          }
+                        >
+                          <span className='truncate text-sm'>
+                            {pName(p.pid)}{' '}
+                            <span className='text-muted-foreground'>
+                              ×{p.qty}
+                            </span>
                           </span>
-                        </span>
-                        <span className='justify-self-end text-[14.5px] font-medium'>
-                          {money(c.total)}
-                        </span>
-                        <span className='text-[12.5px] text-[#2E2E2A]'>
-                          {p.date.slice(5)} · {foreign(p.cur, p.unit)} ×{' '}
-                          {p.rate} · 刷卡 {p.fx}%
-                        </span>
-                        <span className='justify-self-end text-xs text-muted-foreground'>
-                          單位 {money(c.unitTwd)}
-                        </span>
-                        {sub && (
-                          <span className='col-span-2 text-xs text-[#6B6B65]'>
-                            {sub}
+                          <span className='justify-self-end text-[14.5px] font-medium'>
+                            {money(c.total)}
                           </span>
-                        )}
+                          <span className='text-[12.5px] text-[#2E2E2A]'>
+                            {p.date.slice(5)} · {foreign(p.cur, p.unit)} ×{' '}
+                            {p.rate} · 刷卡 {p.fx}%
+                          </span>
+                          <span className='justify-self-end text-xs text-muted-foreground'>
+                            單位 {money(c.unitTwd)}
+                          </span>
+                          {sub && (
+                            <span className='col-span-2 text-xs text-[#6B6B65]'>
+                              {sub}
+                            </span>
+                          )}
+                        </button>
                       </li>
                     )
                   })}
