@@ -121,7 +121,10 @@ export function ProductSpecs({
 
       <div className='flex flex-col gap-2.5'>
         <h2 className='m-0 text-sm font-bold'>商品說明</h2>
-        <p className='m-0 text-[15px] leading-[1.85]'>{p.description}</p>
+        {/* 保留後台輸入的換行 */}
+        <p className='m-0 text-[15px] leading-[1.85] whitespace-pre-line'>
+          {p.description}
+        </p>
       </div>
 
       <Link
