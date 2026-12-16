@@ -25,6 +25,14 @@
 - 部署：`pnpm deploy:staging`（dev）、`pnpm run deploy`（正式，main）
 - 提交前：`pnpm lint && pnpm test && pnpm format:check && pnpm typecheck`
 
+## 上線流程（agent 可全程代跑）
+
+- 工具：`gh`（已登入，git 走 HTTPS＋`gh auth setup-git`）、`npx wrangler`（已登入）。`main` 有保護，只能經 PR、CI（`check`）通過才能 merge；不需 review。
+- 一般：在 `dev` 開發 → push（staging 自動部署）→ PR `dev` → `main`。
+- 緊急修正：從 `main` 開 `hotfix/xxx` → PR 回 `main`（規格 11.3）。
+- **CI 通過後 agent 可自行 merge**（`gh pr merge --merge --delete-branch`）；merge 後 Workers Builds 自動部署正式站。
+- 上線後：`npx wrangler deployments list --name andelni` 確認新部署、實測頁面；把 `main` 合回 `dev`；打 tag `vYYYY.MM.DD`（同日多次加 `.2`）。
+
 ## 慣例
 
 - pnpm、Node 22（`mise.toml`）。prettier：無分號、單引號。eslint：perfectionist 排序 import / JSX props、jsx-a11y、react-hooks。
