@@ -117,6 +117,22 @@ export async function getProductByCode(
   return row ? toProduct(row, variants.results as VariantRow[]) : null
 }
 
+/** 商品頁相簿：一件商品的全部照片網址，依後台排序（第一張是主圖） */
+export async function listProductImages(
+  db: D1Database,
+  code: string
+): Promise<string[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT i.r2_key FROM product_images i
+       JOIN products p ON p.id = i.product_id
+       WHERE p.code = ?1 ORDER BY i.sort, i.id`
+    )
+    .bind(code)
+    .all<{ r2_key: string }>()
+  return results.map((i) => imageUrl(i.r2_key))
+}
+
 /** 前台分類（root loader）：未停用的，依後台排序 */
 export async function listCategories(db: D1Database): Promise<Category[]> {
   const { results } = await db

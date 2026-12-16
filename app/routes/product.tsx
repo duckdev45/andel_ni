@@ -22,7 +22,11 @@ import {
 } from '~/lib/catalog'
 import { categoriesFrom, useCategoryName } from '~/lib/categories'
 import { dbFrom } from '~/lib/context'
-import { getBrand, listProducts } from '~/lib/db/products.server'
+import {
+  getBrand,
+  listProductImages,
+  listProducts,
+} from '~/lib/db/products.server'
 import { originFrom, seoMeta } from '~/lib/seo'
 
 /** 推薦：同品牌 → 同分類 → 其他新品，排除自己與已售完 */
@@ -47,11 +51,15 @@ export async function loader({ context, params }: Route.LoaderArgs) {
   if (`/products/${params.handle}` !== canonical) throw redirect(canonical, 301)
   const byCode = [...all].sort((a, b) => a.code.localeCompare(b.code))
   const i = byCode.indexOf(product)
+  const [brand, images] = await Promise.all([
+    getBrand(db, product.brand),
+    listProductImages(db, product.code),
+  ])
   return {
-    brand: await getBrand(db, product.brand),
+    brand,
     next: byCode[i + 1] ?? null,
     prev: byCode[i - 1] ?? null,
-    product,
+    product: { ...product, images },
     related: relatedProducts(product, all),
   }
 }
@@ -99,7 +107,9 @@ export const meta: Route.MetaFunction = ({ loaderData, matches }) => {
         '@type': 'Product',
         name: title,
         description: p.description,
-        image: [origin + p.image],
+        image: (p.images?.length ? p.images : [p.image]).map((src) =>
+          src.startsWith('http') ? src : origin + src
+        ),
         sku: p.id,
         brand: { '@type': 'Brand', name: p.brand },
         category: categoriesFrom(matches).find((c) => c.id === p.cat)?.name,

@@ -33,6 +33,8 @@ export type Product = {
   /** 無規格商品的庫存；有規格時看 variants */
   stock: number
   image: string
+  /** 全部照片網址（後台排序，第一張即 image）；只有商品頁會讀 */
+  images?: string[]
   /** 卡片上的規格摘要，例如「4 色」 */
   variantSummary?: string
   variants?: { name: string; options: VariantOption[] }
